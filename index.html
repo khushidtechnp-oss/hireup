@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HireUP</title>
+<style>
+:root{--ink:#17263c;--paper:#eef1f5;--card:#fff;--brand:#a3153d;--line:#c9d1dc}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Noto Sans",system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+nav{background:var(--ink);color:#fff;padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}nav b{margin-right:auto;font-size:20px}
+button,input,select,textarea{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:4px}
+button{background:var(--brand);border-color:var(--brand);color:#fff;cursor:pointer}
+input:not([type=file]),textarea,select{width:100%}label{display:block;margin-top:8px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;padding:16px}
+section{background:var(--card);padding:16px;border:1px solid var(--line)}[hidden]{display:none!important}.unsure{border:2px solid #d38a00;background:#fff7e3}
+#cv h1{margin:0;color:var(--brand)}#cv h3{border-bottom:2px solid var(--brand);margin:16px 0 4px}#cv p{margin:0;white-space:pre-line}
+#cv.classic{font-family:Georgia,serif}#cv.classic h1,#cv.classic h3{color:#000;border-color:#000}
+@media print{nav,.no-print{display:none!important}main{display:block;padding:0}section{border:0}}
+</style>
+<nav><b>HireUP</b><button onclick="show(0)">CV builder</button><button onclick="show(1)">WhatsApp</button></nav>
+<main id="builder">
+<section class="no-print">
+<label>Saved candidates<select id="saved"></select></label>
+<label>Upload CV to auto-fill (sends the file to the AI provider)<input type="file" id="file" accept=".pdf,.docx,.jpg,.jpeg,.png"></label>
+<label>Guided questions<select id="lang"><option value="1">English</option><option value="2">नेपाली</option></select></label>
+<p id="q"></p><input id="a" placeholder="Type your answer, then press Enter">
+<form id="form"></form><p id="bs"></p>
+<button onclick="save('draft')">Save draft</button> <button onclick="save('confirmed')">Confirm details</button>
+<p id="msg" role="status"></p></section>
+<section><div class="no-print"><select id="tpl"><option value="modern">Modern</option><option value="classic">Classic</option></select> <button onclick="print()">Download PDF</button></div><article id="cv"></article></section>
+</main>
+<main id="wa" hidden><section><form id="waf">
+<label>Phone Number ID<input name="phoneId"></label><label>Access token (blank keeps the saved one)<input name="token" type="password"></label>
+<label>Webhook verify token<input name="verify"></label><p><button>Save settings</button></p></form>
+<label>Test number with country code<input id="to" placeholder="97798XXXXXXXX"></label><p><button onclick="test()">Send test message</button></p><p id="wmsg" role="status"></p></section>
+<section><h3>Recent messages</h3><div id="log"></div></section></main>
+<script>
+const F=[['name','Full name','तपाईंको पूरा नाम?'],['phone','Phone','फोन नम्बर?'],['whatsapp','WhatsApp number','WhatsApp नम्बर?'],['email','Email','इमेल?'],['dob','Date of birth (AD)','जन्म मिति (AD: YYYY-MM-DD)?'],['address','Address','ठेगाना?'],['objective','Career objective','तपाईंको करियर लक्ष्य?'],['education','Education','शिक्षा (तह, संस्था, वर्ष)?'],['experience','Experience','कार्य अनुभव?'],['skills','Skills','सीपहरू?'],['languages','Languages','भाषाहरू?'],['training','Training and certifications','तालिम र प्रमाणपत्र?'],['references','References','सन्दर्भ व्यक्ति?'],['preferred_job','Preferred job','चाहेको काम?']];
+const $=s=>document.querySelector(s),form=$('#form');let id=null,step=0,rows=[];
+F.forEach(([k,l],i)=>{const long=i>5&&i<13;form.insertAdjacentHTML('beforeend',`<label>${l}${long?`<textarea name="${k}" rows="3"></textarea>`:`<input name="${k}" ${k==='dob'?'type="date"':''}>`}</label>`)});
+const data=()=>Object.fromEntries(new FormData(form));
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function preview(){const d=data(),cv=$('#cv');cv.className=$('#tpl').value;cv.replaceChildren(el('h1',d.name||'Your name'),el('p',[d.phone,d.email,d.address].filter(Boolean).join(' | ')));
+F.slice(6).forEach(([k,l])=>d[k]&&cv.append(el('h3',l),el('p',d[k])))}
+function ask(){$('#q').textContent=step<F.length?F[step][+$('#lang').value]+($('#lang').value==='1'?'?':''):'All questions done. Check the form below.'}
+function fill(d){F.forEach(([k])=>{form[k].value=d[k]||'';form[k].classList.toggle('unsure',!d[k]||(d.uncertain||[]).includes(k))});preview();bs()}
+async function api(url,body,raw){const r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'x-hireup':'1','content-type':raw?'application/octet-stream':'application/json'},body:raw?body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+async function bs(){const v=form.dob.value;try{$('#bs').textContent=v?`Date of birth: AD ${v}, BS ${(await api('/api/date?value='+v)).date}`:''}catch(e){$('#bs').textContent=e.message}}
+async function load(){rows=await api('/api/candidates');$('#saved').replaceChildren(new Option('New candidate',''),...rows.map(r=>new Option(`${JSON.parse(r.data).name||'Unnamed'} (${r.status})`,r.id)));$('#saved').value=id||''}
+async function save(status){try{id=(await api('/api/candidates',{id,data:data(),status})).id;$('#msg').textContent=status==='draft'?'Draft saved':'Details confirmed';load()}catch(e){$('#msg').textContent=e.message}}
+$('#saved').onchange=e=>{const r=rows.find(x=>x.id==e.target.value);id=r?r.id:null;fill(r?JSON.parse(r.data):{})};
+$('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#msg').textContent='Reading CV...';try{const d=await api('/api/extract',f,true);id=null;$('#saved').value='';fill(d);$('#msg').textContent='Check the highlighted fields, then confirm. Nothing is saved yet.'}catch(x){$('#msg').textContent=x.message}e.target.value=''};
+$('#a').onkeydown=e=>{if(e.key!=='Enter'||step>=F.length)return;if(e.target.value)form[F[step][0]].value=e.target.value;e.target.value='';step++;ask();preview();bs()};
+$('#lang').onchange=ask;$('#tpl').onchange=preview;form.oninput=preview;form.onsubmit=e=>e.preventDefault();form.dob.onchange=bs;
+async function wa(){const c=await api('/api/whatsapp');$('#waf').phoneId.value=c.phoneId||'';$('#waf').verify.value=c.verify||'';$('#wmsg').textContent=c.hasToken?'Token saved':'No token saved';$('#log').replaceChildren(...c.log.map(m=>el('p',`${m.at} ${m.direction} ${m.phone}: ${m.body} (${m.status})`)))}
+$('#waf').onsubmit=async e=>{e.preventDefault();await api('/api/whatsapp',Object.fromEntries(new FormData(e.target)));wa()};
+async function test(){try{await api('/api/whatsapp/test',{phone:$('#to').value});await wa();$('#wmsg').textContent='Test message sent'}catch(e){$('#wmsg').textContent=e.message}}
+function show(n){$('#builder').hidden=n!==0;$('#wa').hidden=n!==1;if(n)wa()}
+ask();preview();load();
+</script>

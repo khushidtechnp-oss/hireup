@@ -1,0 +1,3 @@
+{"name":"hireup","version":"0.1.0","private":true,
+"scripts":{"start":"node server.js"},"engines":{"node":">=22.13"},
+"dependencies":{"express":"^4.21.2","mammoth":"^1.8.0","nepali-date-converter":"^3.4.0"}}
